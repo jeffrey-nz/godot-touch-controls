@@ -72,7 +72,7 @@ var consume_owned := true
 var draw_controls := true:
 	set(v):
 		draw_controls = v
-		queue_redraw()
+		_redraw_if_changed()
 var opacity := 1.0
 ## False: no input is read. Pass each event to handle() yourself. See logic().
 var read_input := true
@@ -104,6 +104,13 @@ var _button_size := 1.15
 var _stick_size := 1.8
 var _laid_safe := Rect2()
 var _frame := 0
+
+# The parts have public fields, so games can change their appearance without
+# sending input. Remember what we actually drew, without allocating each idle frame.
+var _drawn := false
+var _drawn_opacity := 0.0
+var _drawn_stick := {}
+var _drawn_buttons: Array[Dictionary] = []
 
 
 func _init() -> void:
@@ -174,7 +181,7 @@ func remove_button(id: String) -> void:
 	if b.pressed:
 		b.reset()
 		_tell_released(b)
-	queue_redraw()
+	_redraw_if_changed()
 
 
 ## A stick in the left half and the buttons in the right: a diamond for four (in the order left,
@@ -242,7 +249,7 @@ func _place() -> void:
 	stick.zone = Rect2(safe.position.x, safe.position.y + band, middle - safe.position.x, bottom - safe.position.y - band)
 	stick.clamp_rect = Rect2(safe.position, Vector2(middle, bottom) - safe.position)
 	stick.home = Vector2(safe.position.x + stick.radius + inset.x, bottom - stick.radius - inset.y)
-	queue_redraw()
+	_redraw_if_changed()
 
 
 func _safe_rect() -> Rect2:
@@ -381,7 +388,7 @@ func _down(index: int, p: Vector2) -> bool:
 			_fingers[index] = "stick"
 			_lock_told = false
 			stick.begin(index, p)
-			queue_redraw()
+			_redraw_if_changed()
 			return true
 	_fingers[index] = "tap"
 	tapped.emit(p)
@@ -402,7 +409,7 @@ func _move(index: int, p: Vector2) -> bool:
 				b.slide(index, p)
 		_:
 			return false
-	queue_redraw()
+	_redraw_if_changed()
 	return true
 
 
@@ -416,7 +423,7 @@ func _up(index: int) -> bool:
 			_set_held(index, Vector2.ZERO, [])
 		_:
 			return false
-	queue_redraw()
+	_redraw_if_changed()
 	return true
 
 
@@ -431,7 +438,7 @@ func _set_held(index: int, p: Vector2, now: Array[TouchPadButton]) -> void:
 				went_down.append(b)
 		elif b.up(index):
 			came_up.append(b)
-	queue_redraw()
+	_redraw_if_changed()
 	for b in came_up:
 		_tell_released(b)
 	for b in went_down:
@@ -483,7 +490,7 @@ func release_all() -> void:
 	for b in held:
 		_tell_released(b)
 	apply_actions()
-	queue_redraw()
+	_redraw_if_changed()
 
 
 ## How many fingers are on the stick and the buttons.
@@ -514,8 +521,7 @@ func _process(_delta: float) -> void:
 	_frame += 1
 	if _laid and _frame % 30 == 0 and not _safe_rect().is_equal_approx(_laid_safe):
 		_place()
-	if draw_controls:
-		queue_redraw()
+	_redraw_if_changed()
 
 
 ## Call this once a frame, after the game has read the controls: it clears the buttons' edges and
@@ -549,12 +555,65 @@ func _lean(way: String, strength: float) -> void:
 
 # Drawing
 
-func _draw() -> void:
-	if not draw_controls or not shown():
+func _redraw_if_changed() -> void:
+	# Hidden CanvasItems don't get _draw() until Godot shows them again.
+	if not is_visible_in_tree():
 		return
+	var drawing := draw_controls and shown()
+	if drawing != _drawn or (drawing and _appearance_changed()):
+		queue_redraw()
+
+
+func _appearance_changed() -> bool:
+	if opacity != _drawn_opacity or buttons.size() != _drawn_buttons.size():
+		return true
+	if (stick == null) != _drawn_stick.is_empty():
+		return true
 	if stick != null:
+		var active := stick.active()
+		var at := stick.centre if active else stick.home
+		if active != _drawn_stick.active or at != _drawn_stick.at or (active and stick.knob() != _drawn_stick.knob) \
+				or stick.radius != _drawn_stick.radius or stick.locked != _drawn_stick.locked:
+			return true
+	for i in buttons.size():
+		var b := buttons[i]
+		var last := _drawn_buttons[i]
+		if b.center != last.center or b.radius != last.radius or b.pressed != last.pressed \
+				or b.enabled != last.enabled or (b.enabled and b.color != last.color) \
+				or b.icon != last.icon or (b.icon == null and b.label != last.label):
+			return true
+	return false
+
+
+func _draw() -> void:
+	_drawn = draw_controls and shown()
+	if not _drawn:
+		_drawn_stick.clear()
+		_drawn_buttons.clear()
+		return
+	_drawn_opacity = opacity
+	if stick != null:
+		_drawn_stick.active = stick.active()
+		_drawn_stick.at = stick.centre if _drawn_stick.active else stick.home
+		_drawn_stick.knob = stick.knob()
+		_drawn_stick.radius = stick.radius
+		_drawn_stick.locked = stick.locked
 		_draw_stick()
-	for b in buttons:
+	else:
+		_drawn_stick.clear()
+	# Reuse the snapshots while a finger moves.
+	if _drawn_buttons.size() != buttons.size():
+		_drawn_buttons.resize(buttons.size())
+	for i in buttons.size():
+		var b := buttons[i]
+		var last := _drawn_buttons[i]
+		last.center = b.center
+		last.radius = b.radius
+		last.pressed = b.pressed
+		last.enabled = b.enabled
+		last.color = b.color
+		last.icon = b.icon
+		last.label = b.label
 		_draw_button(b)
 
 
