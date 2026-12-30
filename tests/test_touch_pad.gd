@@ -294,6 +294,15 @@ func _actions() -> void:
 	check(Input.is_action_pressed("t_left"), "an idle stick leaves a key's press alone")
 	Input.action_release("t_left")
 
+	section("binding an id that has no button")
+	_fresh()
+	pad.bind_actions({"Jmup": "t_up", "A": "t_jump"})        # warns about Jmup
+	pad.handle(touch(1, A, true))
+	check(Input.is_action_pressed("t_jump"), "the known id after it is still bound")
+	check(not Input.is_action_pressed("t_up"), "the unknown one presses nothing")
+	pad.handle(touch(1, A, false))
+	check(not Input.is_action_pressed("t_jump"), "and the known one lets go")
+
 
 func _routing() -> void:
 	section("through the viewport")

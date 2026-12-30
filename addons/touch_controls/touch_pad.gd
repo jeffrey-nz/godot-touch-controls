@@ -332,7 +332,7 @@ func _notification(what: int) -> void:
 ## Press InputMap actions from the controls, so that the game reads touch, keys and pads one way:
 ##   {"A": "jump", "stick": {"left": "move_left", "right": "move_right", "up": "move_up", "down": "move_down"}}
 ## The stick's actions get its analog strength. Call it after the buttons exist; an id with no
-## button is ignored. Lets go of everything first.
+## button gets a warning, and the others are still bound. Lets go of everything first.
 func bind_actions(map: Dictionary) -> void:
 	release_all()
 	for k: String in map:
@@ -340,8 +340,10 @@ func bind_actions(map: Dictionary) -> void:
 			_stick_actions = map[k]
 			continue
 		var b := button(k)
-		if b != null:
-			b.action = str(map[k])
+		if b == null:
+			push_warning("TouchPad.bind_actions(): no button has the id \"%s\"" % k)
+			continue
+		b.action = str(map[k])
 
 
 # Input
