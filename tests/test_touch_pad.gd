@@ -22,6 +22,7 @@ func run() -> void:
 	_disable_button()
 	await _actions()
 	await _routing()
+	await _redraw()
 	await _logic()
 	for a in ["t_jump", "t_left", "t_right", "t_up", "t_down"]:
 		InputMap.erase_action(a)
@@ -311,6 +312,34 @@ func _routing() -> void:
 	check(pad.control_rects().has("stick"), "...and the stick's zone")
 	under.queue_free()
 	await frames(1)
+
+
+func _redraw() -> void:
+	section("the pad redraws only when its appearance changes")
+	_fresh()
+	var draws := [0]
+	pad.draw.connect(func() -> void: draws[0] += 1)
+	await frames(2)
+	check(draws[0] > 0, "the pad drew once it entered the tree")
+	draws[0] = 0
+	await frames(5)
+	eq(draws[0], 0, "no redraws while idle")
+
+	var b := pad.buttons[0]
+	var changes := {
+		"opacity": func() -> void: pad.opacity = 0.5,
+		"stick lock": func() -> void: pad.stick.locked = true,
+		"button label": func() -> void: b.label = "new",
+		"button color": func() -> void: b.color = Color.CORAL,
+		"button disabled": func() -> void: b.enabled = false,
+		"hide": func() -> void: pad.show_mode = TouchPad.Show.NEVER,
+		"show": func() -> void: pad.show_mode = TouchPad.Show.ALWAYS,
+	}
+	for change: String in changes:
+		draws[0] = 0
+		(changes[change] as Callable).call()
+		await frames(2)
+		eq(draws[0], 1, change + " redraws once")
 
 
 func _logic() -> void:
