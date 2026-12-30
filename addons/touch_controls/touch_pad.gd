@@ -96,6 +96,8 @@ var _fingers := {}              # index -> "stick", "button" or "tap" (on no con
 var _seen_touch := false
 var _lock_told := false
 var _stick_actions := {}
+var _action_down := {}           # a button's action -> [process frame, physics frame] of its press
+var _late: Array[String] = []    # actions whose button is up, kept down until the game has looked
 var _action_strength := {}
 
 var _laid := false              # layout_pad() has been called
@@ -447,14 +449,33 @@ func _set_held(index: int, p: Vector2, now: Array[TouchPadButton]) -> void:
 		if b.pressed:
 			if b.action != "" and InputMap.has_action(b.action):
 				Input.action_press(b.action)
+				_action_down[b.action] = [Engine.get_process_frames(), Engine.get_physics_frames()]
 			pressed.emit(b.id)
 
 
+## A quick tap keeps its action down until the game has had a look at it, as held() does: until
+## next_frame(), or, for a game that reads only its actions and never calls that, until a process and
+## a physics frame have gone by.
 func _tell_released(b: TouchPadButton) -> void:
-	if b.action != "" and InputMap.has_action(b.action) \
-			and not buttons.any(func(o: TouchPadButton) -> bool: return o.pressed and o.action == b.action):
-		Input.action_release(b.action)
+	if b.action != "":
+		if b.just_pressed and not _frame_passed(b.action):
+			if not _late.has(b.action):
+				_late.append(b.action)
+		else:
+			_let_go(b.action)
 	released.emit(b.id)
+
+
+func _let_go(action: String) -> void:
+	_late.erase(action)
+	if InputMap.has_action(action) \
+			and not buttons.any(func(o: TouchPadButton) -> bool: return o.pressed and o.action == action):
+		Input.action_release(action)
+
+
+func _frame_passed(action: String) -> bool:
+	var at: Array = _action_down.get(action, [-1, -1])
+	return Engine.get_process_frames() > int(at[0]) and Engine.get_physics_frames() > int(at[1])
 
 
 func _buttons_at(p: Vector2) -> Array[TouchPadButton]:
@@ -491,6 +512,8 @@ func release_all() -> void:
 		b.reset()
 	for b in held:
 		_tell_released(b)
+	for action: String in _late.duplicate():
+		_let_go(action)
 	apply_actions()
 	_redraw_if_changed()
 
@@ -518,6 +541,9 @@ func control_rects() -> Dictionary:
 
 func _process(_delta: float) -> void:
 	apply_actions()
+	for action: String in _late.duplicate():
+		if _frame_passed(action):
+			_let_go(action)
 	# The safe area can move without a resize: a phone turned from one landscape to the other, a web
 	# page's insets settling. So look again now and then.
 	_frame += 1
@@ -527,10 +553,13 @@ func _process(_delta: float) -> void:
 
 
 ## Call this once a frame, after the game has read the controls: it clears the buttons' edges and
-## latched taps. Call it from _physics_process if that is where you read them.
+## latched taps, and lets go of the actions those taps pressed. Call it from _physics_process if that
+## is where you read them.
 func next_frame() -> void:
 	for b in buttons:
 		b.next_frame()
+	for action: String in _late.duplicate():
+		_let_go(action)
 
 
 ## Sends the stick's lean to its bound actions. Done every frame while this node is in the tree.

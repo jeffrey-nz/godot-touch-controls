@@ -25,7 +25,8 @@ Drawing a circle and reading a touch inside it is easy. What goes wrong is every
 - A finger that vanishes is let go. Everything is released when the app loses focus or is paused,
   and when the pad is paused, hidden or removed. A new press with an index that is still held ends
   the old touch first.
-- A quick tap is latched: `held()` and `just_pressed` stay true until you call `next_frame()`.
+- A quick tap is latched: `held()` and `just_pressed` stay true until you call `next_frame()`, and an
+  action bound to the button stays pressed as long.
 - The stick appears where the thumb lands, is pulled in from the screen edge so that a full lean
   fits in every direction, and follows a thumb that drifts away.
 - One thumb between two buttons presses both. This can be turned off.
@@ -201,8 +202,8 @@ What it does not do:
   `SubViewport`, place the controls yourself.
 - Godot also turns a touch into a mouse click, and that click still reaches a `Control` under the
   pad. Keep interface buttons away from the pad's controls, or hide the pad while a menu is open.
-- `held()` is latched, but a bound action is not: a tap that begins and ends within one frame can be
-  missed by `Input.is_action_pressed()`. Stick flicks that short are not latched either.
+- A stick flick that begins and ends within one frame is not latched. A button's tap is, and so is
+  the action bound to it.
 - Buttons beyond the fourth go in a row along the bottom, which shrinks them all on a small screen.
 - A finger that landed on no control does not press a button by sliding onto it.
 
