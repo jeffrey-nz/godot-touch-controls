@@ -80,9 +80,18 @@ var read_input := true
 ## What layout_pad's sizes are measured in: a func(n: float) -> float that turns n units into this
 ## control's units. Unset, they are centimetres.
 var layout_unit := Callable()
+## Swap the stick and buttons in layout_pad(), reflecting them inside the safe area.
+var mirrored := false:
+	set(v):
+		if mirrored == v:
+			return
+		mirrored = v
+		if _laid and is_inside_tree():
+			release_all()
+			_place()
 ## The space between two buttons, in layout units. Negative: 0.35 of a button's radius.
 var button_gap := -1.0
-## How far the idle stick's ring sits from the left and bottom limits, in layout units.
+## How far the idle stick's ring sits from its side and the bottom limits, in layout units.
 var stick_margin := Vector2(0.9, 0.5)
 ## Space layout_pad leaves free under the top of the safe area, in this control's units: a health
 ## bar, a pause button. It gives way before a button is made smaller than min_button.
@@ -188,7 +197,7 @@ func remove_button(id: String) -> void:
 
 ## A stick in the left half and the buttons in the right: a diamond for four (in the order left,
 ## bottom, top, right), an arc for fewer, and any beyond four in a row along the bottom. Sizes are
-## diameters in centimetres, or in layout_unit's units.
+## diameters in centimetres, or in layout_unit's units. Set mirrored to swap sides.
 ##
 ## The layout is redone by itself when this control is resized or the safe area moves. Call it again
 ## to change the buttons (those of the last call that are not in `ids` are removed) or the sizes.
@@ -219,6 +228,7 @@ func _place() -> void:
 	_laid_safe = safe
 	var bottom := minf(safe.end.y, TouchPadScreen.thumb_bottom(vp))
 	var middle := size.x * 0.5
+	var mirror_x := safe.position.x + safe.end.x
 	var left := maxf(safe.position.x, middle)
 	var top := minf(safe.position.y + maxf(0.0, top_clear), bottom)
 
@@ -237,6 +247,8 @@ func _place() -> void:
 		if b != null:
 			b.radius = r
 			b.center = spots[i]
+			if mirrored:
+				b.center.x = mirror_x - b.center.x
 
 	# The stick: its ring shrinks the same way. It floats, so the ring only shows where to start.
 	var inset := Vector2(_units(stick_margin.x), _units(stick_margin.y))
@@ -251,7 +263,15 @@ func _place() -> void:
 	stick.zone = Rect2(safe.position.x, safe.position.y + band, middle - safe.position.x, bottom - safe.position.y - band)
 	stick.clamp_rect = Rect2(safe.position, Vector2(middle, bottom) - safe.position)
 	stick.home = Vector2(safe.position.x + stick.radius + inset.x, bottom - stick.radius - inset.y)
+	if mirrored:
+		stick.zone = _mirror_rect(stick.zone, mirror_x)
+		stick.clamp_rect = _mirror_rect(stick.clamp_rect, mirror_x)
+		stick.home.x = mirror_x - stick.home.x
 	_redraw_if_changed()
+
+
+static func _mirror_rect(rect: Rect2, mirror_x: float) -> Rect2:
+	return Rect2(Vector2(mirror_x - rect.end.x, rect.position.y), rect.size)
 
 
 func _safe_rect() -> Rect2:

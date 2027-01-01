@@ -78,6 +78,13 @@ The stick's actions carry its analog strength, so `Input.get_vector()` works. Th
 already applied a dead zone; give those actions a small one, or it is applied twice. Still call
 `next_frame()` once a frame.
 
+### Left-handed layout
+
+Set `pad.mirrored = true` to place the stick on the right and the buttons on the left.
+The layout is mirrored within the safe area, including the stick's touch zone and clamp.
+Changing the setting on an existing layout releases held controls and rearranges them;
+manually placed buttons keep their positions. The default is `false`.
+
 ### Your own layout
 
 Skip `layout_pad()` and place things yourself:
@@ -117,14 +124,15 @@ A `Control` that fills its parent and lets the mouse through to what is under it
 | `draw_controls`, `opacity` | `true`, `1.0` | Turn the drawing off, or fade it. |
 | `read_input` | `true` | Off: pass events to `handle()` yourself. |
 | `layout_unit` | centimetres | A `func(n: float) -> float` that turns a layout size into the pad's units. |
+| `mirrored` | `false` | Swap sides of the controls made by `layout_pad()` within the safe area. |
 | `button_gap` | `-1.0` | Space between buttons, in layout units. Negative: 0.35 of a button's radius. |
-| `stick_margin` | `(0.9, 0.5)` | Space left of and below the idle stick, in layout units. |
+| `stick_margin` | `(0.9, 0.5)` | Space on the stick's side and below the idle stick, in layout units. |
 | `top_clear` | `0.0` | Space to leave free at the top of the safe area, in the pad's units. |
 | `min_button` | `1.2` | Buttons are not shrunk below this diameter to preserve `top_clear`. |
 
 | Member | What it does |
 |---|---|
-| `layout_pad(ids, colors = [], button_size = 1.15, stick_size = 1.8)` | A stick on the left and buttons on the right. Sizes are diameters in centimetres. Redone when the pad is resized or the safe area moves. Call it again to change the buttons. |
+| `layout_pad(ids, colors = [], button_size = 1.15, stick_size = 1.8)` | A stick on the left and buttons on the right (swapped when `mirrored` is true). Sizes are diameters in centimetres. Redone when the pad is resized or the safe area moves. Call it again to change the buttons. |
 | `add_stick()`, `add_button(id, label = "", color = Color.WHITE)` | Add one and return it, to place yourself. |
 | `button(id)`, `remove_button(id)` | Find one (or `null`); release and remove one. |
 | `stick`, `buttons` | The `TouchPadStick` (or `null`) and the `TouchPadButton`s. |

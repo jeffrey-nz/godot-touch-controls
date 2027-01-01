@@ -21,6 +21,7 @@ func run() -> void:
 	_counts()
 	_short()
 	await _moved()
+	await _mirrored()
 	_floor()
 
 	TouchPadScreen.emulate({})
@@ -127,6 +128,80 @@ func _moved() -> void:
 	await frames(35)
 	check(pad.button("Y").center.x < y - 20.0 and pad.stick.home.x < home - 20.0,
 			"the phone turned round: the layout follows the notch")
+
+
+func _mirrored() -> void:
+	section("left-handed layout")
+	check(pad.get("mirrored") == false, "mirroring is off by default")
+	pad.hud_top = 0.1
+	var six: Array[String] = ["A", "B", "X", "Y", "L", "R"]
+	for insets: Vector4 in [Vector4(100, 25, 100, 40), Vector4(180, 25, 0, 40), Vector4(0, 25, 180, 40)]:
+		var label := str(insets)
+		_phone(Vector2(2532, 1170), 460.0, insets)
+		var safe := TouchPadScreen.safe_area(pad.get_viewport())
+		var axis := safe.position.x + safe.end.x
+		for count in [1, 4, 6]:
+			pad.set("mirrored", false)
+			pad.layout_pad(six.slice(0, count))
+			var normal := pad.control_rects()
+			var normal_home := pad.stick.home
+			var normal_clamp := pad.stick.clamp_rect
+			var normal_fit := pad.fit_scale
+			pad.set("mirrored", true)
+			var mirrored := pad.control_rects()
+			var geometry_ok := true
+			var bounds_ok := true
+			for id in normal:
+				var before: Rect2 = normal[id]
+				var after: Rect2 = mirrored[id]
+				var reflected := Rect2(Vector2(axis - before.end.x, before.position.y), before.size)
+				geometry_ok = geometry_ok and after.is_equal_approx(reflected)
+				bounds_ok = bounds_ok and safe.grow(0.1).encloses(after)
+			check(geometry_ok, "%s / %d: control_rects reflect inside the safe area" % [label, count])
+			check(bounds_ok, "%s / %d: every control stays inside the safe area" % [label, count])
+			var radius := pad.stick.radius
+			var ring := Rect2(pad.stick.home - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
+			check(safe.grow(0.1).encloses(ring) and ring.end.y <= TouchPadScreen.thumb_bottom(pad.get_viewport()) + 0.1,
+					"idle stick ring stays in the safe area and above the thumb floor")
+			check(pad.stick.home.is_equal_approx(Vector2(axis - normal_home.x, normal_home.y)), "idle stick home is reflected")
+			check(pad.stick.clamp_rect.is_equal_approx(Rect2(Vector2(axis - normal_clamp.end.x, normal_clamp.position.y), normal_clamp.size)),
+					"floating stick clamp is reflected")
+			near(pad.fit_scale, normal_fit, "same fit scale")
+			var no_overlap := true
+			for b in pad.buttons:
+				for o in pad.buttons:
+					if b != o and b.center.distance_to(o.center) + 0.01 < b.radius + o.radius:
+						no_overlap = false
+			check(no_overlap, "mirrored buttons do not overlap")
+			pad.set("mirrored", false)
+			check(pad.control_rects() == normal, "turning off restores the original layout")
+
+	_phone(Vector2(2532, 1170), 460.0, Vector4(180, 25, 0, 40))
+	pad.set("mirrored", true)
+	pad.layout_pad(IDS)
+	var manual := pad.add_button("mine")
+	manual.center = Vector2(30, 30)
+	var a := pad.button("A").center
+	var right := pad.stick.zone.get_center()
+	check(a.x < right.x, "buttons on the left, stick on the right")
+	check(pad.handle(touch(10, a, true)) and pad.button("A").pressed and not pad.stick.active(), "left touch takes its button")
+	check(pad.handle(touch(11, right, true)) and pad.stick.active(), "right touch takes the stick")
+	pad.handle(drag(11, pad.stick.centre + Vector2(pad.stick.radius, 0)))
+	check(pad.stick.vector().x > 0.9, "moving right still moves right")
+	pad.set("mirrored", true)
+	check(pad.finger_count() == 2, "assigning the same setting does not release held controls")
+	pad.set("mirrored", false)
+	check(pad.finger_count() == 0 and not pad.button("A").pressed and not pad.stick.active(), "changing sides releases held controls")
+	check(manual.center == Vector2(30, 30), "a manually placed button stays where the game put it")
+	pad.remove_button("mine")
+	pad.set("mirrored", true)
+	var old_home := pad.stick.home
+	_phone(Vector2(2532, 1170), 460.0, Vector4(0, 25, 180, 40))
+	await frames(35)
+	check(pad.stick.home.x < old_home.x - 20.0, "mirrored layout follows a notch that changes sides without a resize")
+	pad.set("mirrored", false)
+	pad.hud_top = 0.0
+	pad.release_all()
 
 
 func _floor() -> void:
